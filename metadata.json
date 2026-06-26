@@ -1,0 +1,6 @@
+{
+  "name": "Periferi POS Analytics",
+  "description": "Toast POS companion dashboard featuring Menu Engineering insights, Customer Journey logs with GHL export, and an integrated Gemini AI Assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,164 @@
+
+// Periferi POS Analytics — Database Schema
+// Dev:  SQLite  (file ./dev.db)
+// Prod: swap provider to "postgresql" and set DATABASE_URL to your Postgres URL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ── Core ───────────────────────────────────────────────────────────────────────
+
+model Merchant {
+  id        String   @id @default(cuid())
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  credential PosCredential?
+  menuItems  MenuItem[]
+  locations  SquareLocation[]
+  orders     Order[]
+  customers  Customer[]
+  syncJobs   SyncJob[]
+}
+
+// ── POS Catalog (already working) ─────────────────────────────────────────────
+
+model MenuItem {
+  id          String   @id @default(cuid())
+  merchantId  String
+  posItemId   String
+  name        String
+  price       Float
+  cost        Float
+  orders      Int
+  menuGroup   String
+  category    String
+  imageUrl    String?
+  revenue     Float
+  totalProfit Float
+  margin      Float
+  syncedAt    DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, posItemId])
+}
+
+model PosCredential {
+  id            String   @id @default(cuid())
+  merchantId    String   @unique
+  provider      String
+  accessToken   String
+  merchantPosId String
+  isSandbox     Boolean  @default(false)
+  connectedAt   DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+}
+
+// ── New: Square Locations ──────────────────────────────────────────────────────
+
+model SquareLocation {
+  id         String   @id @default(cuid())
+  merchantId String
+  posLocId   String
+  name       String
+  address    String?
+  status     String?
+  syncedAt   DateTime @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, posLocId])
+}
+
+// ── New: Orders + Line Items ───────────────────────────────────────────────────
+
+model Order {
+  id            String    @id @default(cuid())
+  merchantId    String
+  posOrderId    String
+  locationId    String
+  state         String    // COMPLETED | CANCELED | OPEN
+  totalMoney    Float
+  tipMoney      Float     @default(0)
+  taxMoney      Float     @default(0)
+  discountMoney Float     @default(0)
+  posCustomerId String?
+  source        String?
+  createdAtPos  DateTime
+  closedAt      DateTime?
+  syncedAt      DateTime  @default(now())
+
+  lineItems OrderLineItem[]
+  merchant  Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, posOrderId])
+  @@index([merchantId, closedAt])
+  @@index([merchantId, state])
+  @@index([merchantId, posCustomerId])
+}
+
+model OrderLineItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  posItemId      String?
+  name           String
+  quantity       Float
+  basePriceMoney Float
+  totalMoney     Float
+  variationName  String?
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+// ── New: Customers ─────────────────────────────────────────────────────────────
+
+model Customer {
+  id            String    @id @default(cuid())
+  merchantId    String
+  posCustomerId String
+  givenName     String?
+  familyName    String?
+  emailAddress  String?
+  phoneNumber   String?
+  referenceId   String?
+  note          String?
+  totalSpent    Float     @default(0)
+  visitCount    Int       @default(0)
+  createdAtPos  DateTime
+  lastSeen      DateTime?
+  syncedAt      DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@unique([merchantId, posCustomerId])
+  @@index([merchantId, emailAddress])
+}
+
+// ── New: Sync audit log ────────────────────────────────────────────────────────
+
+model SyncJob {
+  id          String    @id @default(cuid())
+  merchantId  String
+  type        String    // "full" | "orders" | "customers" | "catalog" | "locations"
+  status      String    // "running" | "success" | "error"
+  recordCount Int       @default(0)
+  errorMsg    String?
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, type, startedAt])
+}
